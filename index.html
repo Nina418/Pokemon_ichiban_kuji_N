@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>寶可夢一番賞模擬器 (Pokemon Kuji)</title>
+    
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 React 和 Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- 設定字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            /* 防止手機版點擊時的藍色背景 */
+            -webkit-tap-highlight-color: transparent; 
+        }
+        /* 像素風格渲染 */
+        .pixelated {
+            image-rendering: pixelated;
+        }
+    </style>
+</head>
+<body class="bg-yellow-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- 圖示組件 (手動定義 SVG 以確保單檔運作) ---
+        const IconBase = ({ children, size = 24, className = "" }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {children}
+            </svg>
+        );
+
+        const Gift = (props) => <IconBase {...props}><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.9 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></IconBase>;
+        const RefreshCw = (props) => <IconBase {...props}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></IconBase>;
+        const ShoppingBag = (props) => <IconBase {...props}><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></IconBase>;
+        const Ticket = (props) => <IconBase {...props}><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></IconBase>;
+        const Sparkles = (props) => <IconBase {...props}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M9 3v4"/><path d="M2 7h4"/><path d="M2 3h4"/></IconBase>;
+        const X = (props) => <IconBase {...props}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></IconBase>;
+        const Trophy = (props) => <IconBase {...props}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 1 0 5H18"/><path d="M4 22h16"/><path d="M9 22a10 10 0 1 0 6 0L12 6a7 7 0 0 0-7 3v2a10 10 0 0 0 3 7Z"/></IconBase>;
+        const Box = (props) => <IconBase {...props}><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></IconBase>;
+        const Volume2 = (props) => <IconBase {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></IconBase>;
+        const VolumeX = (props) => <IconBase {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></IconBase>;
+        const ZoomIn = (props) => <IconBase {...props}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></IconBase>;
+
+        // --- 應用程式資料 ---
+        const SPRITE_BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon";
+        const BANNER_IMAGE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/town-map.png";
+        const CELEBRATION_SOUND_URL = 'https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3';
+
+        const INITIAL_PRIZES = [
+            { id: 'A', tier: 'A', name: '皮卡丘 Q版絨毛玩偶', total: 2, color: 'bg-yellow-400', textColor: 'text-yellow-900', icon: '⚡️', isMajor: true, imageUrl: `${SPRITE_BASE}/25.png` },
+            { id: 'B', tier: 'B', name: '百變怪 軟Q大抱枕', total: 3, color: 'bg-fuchsia-400', textColor: 'text-white', icon: '💜', isMajor: true, imageUrl: `${SPRITE_BASE}/132.png` },
+            { id: 'C', tier: 'C', name: '卡比獸 帆布托特包', total: 4, color: 'bg-blue-400', textColor: 'text-white', icon: '👜', imageUrl: `${SPRITE_BASE}/143.png` },
+            { id: 'D', tier: 'D', name: '御三家 造型馬克杯', total: 8, color: 'bg-orange-400', textColor: 'text-white', icon: '☕️', imageUrl: `${SPRITE_BASE}/4.png` },
+            { id: 'E', tier: 'E', name: '胖丁 絨毛收納小包', total: 10, color: 'bg-pink-400', textColor: 'text-white', icon: '👛', imageUrl: `${SPRITE_BASE}/39.png` },
+            { id: 'F', tier: 'F', name: '伊布家族 軟膠吊飾', total: 18, color: 'bg-purple-400', textColor: 'text-white', icon: '🏷️', imageUrl: `${SPRITE_BASE}/133.png` },
+            { id: 'G', tier: 'G', name: '喵喵 文具組', total: 18, color: 'bg-green-400', textColor: 'text-white', icon: '✏️', imageUrl: `${SPRITE_BASE}/52.png` },
+            { id: 'H', tier: 'H', name: '傑尼龜 角色方巾', total: 18, color: 'bg-teal-400', textColor: 'text-white', icon: '🧣', imageUrl: `${SPRITE_BASE}/7.png` },
+        ];
+
+        const LAST_ONE_PRIZE = { 
+            id: 'LAST', tier: 'LAST', name: 'Last One 特別版雷丘', 
+            color: 'bg-gradient-to-r from-yellow-300 via-orange-400 to-red-500', textColor: 'text-white', icon: '🏆', isMajor: true,
+            imageUrl: `${SPRITE_BASE}/26.png` 
+        };
+
+        const generateTicketPool = (currentPrizes) => {
+            let pool = [];
+            currentPrizes.forEach(prize => {
+                for (let i = 0; i < prize.remaining; i++) {
+                    pool.push(prize.id);
+                }
+            });
+            return pool;
+        };
+
+        // --- 主程式組件 ---
+        const App = () => {
+            const [prizes, setPrizes] = useState(INITIAL_PRIZES.map(p => ({ ...p, remaining: p.total })));
+            const [inventory, setInventory] = useState([]);
+            const [isDrawing, setIsDrawing] = useState(false);
+            const [drawResult, setDrawResult] = useState(null);
+            const [showResultModal, setShowResultModal] = useState(false);
+            const [showInventory, setShowInventory] = useState(false);
+            const [lastOneAwarded, setLastOneAwarded] = useState(false);
+            const [isSoundEnabled, setIsSoundEnabled] = useState(true);
+            const [viewingItem, setViewingItem] = useState(null);
+            const [imageError, setImageError] = useState(false);
+
+            const audioRef = useRef(null);
+
+            useEffect(() => {
+                audioRef.current = new Audio(CELEBRATION_SOUND_URL);
+                audioRef.current.volume = 0.6;
+            }, []);
+
+            const playWinSound = () => {
+                if (isSoundEnabled && audioRef.current) {
+                    audioRef.current.currentTime = 0;
+                    audioRef.current.play().catch(e => console.error("Audio play failed", e));
+                }
+            };
+            
+            const totalRemaining = prizes.reduce((acc, curr) => acc + curr.remaining, 0);
+
+            const handleDraw = (count) => {
+                if (totalRemaining === 0) return;
+                if (isDrawing) return;
+
+                const drawCount = Math.min(count, totalRemaining);
+                setIsDrawing(true);
+
+                setTimeout(() => {
+                    let currentPool = generateTicketPool(prizes);
+                    let results = [];
+                    let tempPrizes = [...prizes];
+
+                    for (let i = 0; i < drawCount; i++) {
+                        const randomIndex = Math.floor(Math.random() * currentPool.length);
+                        const ticketId = currentPool[randomIndex];
+                        currentPool.splice(randomIndex, 1);
+                        const prizeIndex = tempPrizes.findIndex(p => p.id === ticketId);
+                        if (prizeIndex !== -1) {
+                            tempPrizes[prizeIndex] = {
+                                ...tempPrizes[prizeIndex],
+                                remaining: tempPrizes[prizeIndex].remaining - 1
+                            };
+                            results.push(tempPrizes[prizeIndex]);
+                        }
+                    }
+
+                    setPrizes(tempPrizes);
+                    
+                    let finalResults = [...results];
+                    const newTotalRemaining = tempPrizes.reduce((acc, curr) => acc + curr.remaining, 0);
+                    
+                    if (newTotalRemaining === 0 && !lastOneAwarded) {
+                        finalResults.push(LAST_ONE_PRIZE);
+                        setLastOneAwarded(true);
+                    }
+
+                    setInventory(prev => [...prev, ...finalResults]);
+                    setDrawResult(finalResults);
+                    setShowResultModal(true);
+                    setIsDrawing(false);
+                }, 800);
+            };
+
+            const resetGame = () => {
+                if (window.confirm('要重新擺放一箱新的寶可夢籤筒嗎？')) {
+                    setPrizes(INITIAL_PRIZES.map(p => ({ ...p, remaining: p.total })));
+                    setLastOneAwarded(false);
+                }
+            };
+            
+            const clearInventory = () => {
+                if (window.confirm('確定要清空背包嗎？')) {
+                    setInventory([]);
+                }
+            };
+
+            const toggleSound = () => {
+                setIsSoundEnabled(!isSoundEnabled);
+            };
+
+            // 結果彈窗
+            const ResultModal = ({ result, onClose, onRevealSound }) => {
+                const [revealedCount, setRevealedCount] = useState(0);
+
+                if (!showResultModal || !result) return null;
+
+                const handleReveal = (index) => {
+                    if (index === revealedCount) {
+                        const prize = result[index];
+                        if (prize.isMajor) {
+                            onRevealSound();
+                        }
+                        setRevealedCount(prev => prev + 1);
+                    }
+                };
+
+                const revealAll = () => {
+                    const hasUnrevealedMajor = result.slice(revealedCount).some(p => p.isMajor);
+                    if (hasUnrevealedMajor) {
+                        onRevealSound();
+                    }
+                    setRevealedCount(result.length);
+                };
+
+                const hasMajorPrizeInResult = result.some(p => p.isMajor);
+
+                return (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-[fadeIn_0.2s_ease-in]">
+                        <div className={`bg-white w-full max-w-lg rounded-3xl overflow-hidden flex flex-col max-h-[90vh] border-4 shadow-[0_0_50px_rgba(250,204,21,0.5)] ${hasMajorPrizeInResult ? 'border-yellow-400' : 'border-slate-200'}`}>
+                            <div className={`p-4 text-white flex justify-between items-center shadow-md shrink-0 relative overflow-hidden ${hasMajorPrizeInResult ? 'bg-red-600' : 'bg-slate-700'}`}>
+                                <div className="absolute top-0 left-0 w-full h-full opacity-10 bg-[radial-gradient(circle,_white_2px,_transparent_2px)] bg-[length:10px_10px]"></div>
+                                <h3 className="text-xl font-black flex items-center gap-2 relative z-10">
+                                    {hasMajorPrizeInResult ? <Sparkles className="text-yellow-300" /> : <Gift className="text-slate-300" />}
+                                    {hasMajorPrizeInResult ? '恭喜獲得大獎！' : '開獎結果'}
+                                </h3>
+                                <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full relative z-10 transition-colors">
+                                    <X size={24} />
+                                </button>
+                            </div>
+
+                            <div className="p-6 overflow-y-auto flex-1 bg-yellow-50">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                                    {result.map((prize, index) => {
+                                        const isRevealed = index < revealedCount;
+                                        const isLastOne = prize.id === 'LAST';
+                                        
+                                        return (
+                                            <div 
+                                                key={index} 
+                                                onClick={() => handleReveal(index)}
+                                                className={`cursor-pointer relative aspect-[3/4] rounded-xl shadow-lg transition-all duration-500 transform ${isRevealed ? '' : 'perspective-1000'}`}
+                                            >
+                                                {!isRevealed && (
+                                                    <div className="absolute inset-0 bg-red-600 rounded-xl border-4 border-white flex items-center justify-center flex-col text-white hover:bg-red-500 transition-colors shadow-md group">
+                                                        <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mb-2 backdrop-blur-sm group-hover:scale-110 transition-transform">
+                                                            <span className="text-3xl">🔴</span>
+                                                        </div>
+                                                        <span className="text-sm font-bold tracking-widest">POKEMON</span>
+                                                        <span className="text-xs mt-1 text-yellow-300 animate-pulse">點擊開啟</span>
+                                                    </div>
+                                                )}
+
+                                                {isRevealed && (
+                                                    <div className={`h-full flex flex-col items-center justify-center p-2 text-center border-4 rounded-xl relative ${isLastOne ? 'border-yellow-300 ring-4 ring-yellow-500/50' : prize.isMajor ? 'border-yellow-400 ring-2 ring-yellow-400/30' : 'border-white'} ${prize.color} ${prize.textColor} shadow-inner animate-[zoomIn_0.3s_ease-out] overflow-hidden`}>
+                                                        {/* 大獎背景光效 */}
+                                                        {prize.isMajor && <div className="absolute inset-0 bg-yellow-400/20 animate-pulse z-0"></div>}
+                                                        
+                                                        <img src={prize.imageUrl} alt={prize.name} className="pixelated w-24 h-24 object-contain z-10 drop-shadow-md hover:scale-110 transition-transform duration-300" />
+                                                        <div className="text-5xl font-black mb-1 drop-shadow-md tracking-tighter z-10">{prize.tier}</div>
+                                                        <div className="text-xs font-bold line-clamp-2 leading-tight px-2 bg-black/20 rounded-full py-1 w-full backdrop-blur-sm z-10">
+                                                            {prize.name}
+                                                        </div>
+                                                        {isLastOne && <div className="absolute top-0 right-0 bg-yellow-300 text-red-600 text-[10px] font-bold px-2 py-0.5 rounded-bl-lg shadow-sm z-20">LAST ONE</div>}
+                                                        {prize.isMajor && !isLastOne && <div className="absolute top-0 right-0 bg-yellow-400 text-yellow-900 text-[10px] font-bold px-2 py-0.5 rounded-bl-lg shadow-sm z-20">大賞</div>}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className="p-4 bg-white border-t shrink-0 flex gap-3">
+                                {revealedCount < result.length ? (
+                                    <button 
+                                        onClick={revealAll}
+                                        className="w-full py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-700 transition-colors"
+                                    >
+                                        全部打開
+                                    </button>
+                                ) : (
+                                    <button 
+                                        onClick={onClose}
+                                        className="w-full py-3 bg-yellow-400 text-yellow-900 rounded-xl font-black text-lg hover:bg-yellow-300 transition-colors shadow-[0_4px_0_rgb(161,98,7)] active:shadow-none active:translate-y-[4px]"
+                                    >
+                                        放入背包
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            // 獎品詳情彈窗 (RPG 風格)
+            const PrizeDetailModal = () => {
+                if (!viewingItem) return null;
+
+                return (
+                    <div 
+                        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4 animate-[fadeIn_0.2s_ease-in] backdrop-blur-sm"
+                        onClick={() => setViewingItem(null)}
+                    >
+                        <div 
+                            className="bg-white w-full max-w-sm sm:max-w-md rounded-xl overflow-hidden flex flex-col shadow-[0_0_0_4px_white,0_0_0_8px_black] relative animate-[zoomIn_0.2s_ease-out] border-4 border-black"
+                            onClick={e => e.stopPropagation()}
+                        >
+                            <div className={`relative aspect-square w-full ${viewingItem.color} flex items-center justify-center overflow-hidden border-b-4 border-black`}>
+                                <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(45deg,#000_25%,transparent_25%,transparent_75%,#000_75%,#000),repeating-linear-gradient(45deg,#000_25%,transparent_25%,transparent_75%,#000_75%,#000)] bg-[length:20px_20px] bg-[position:0_0,10px_10px]"></div>
+                                
+                                <img 
+                                    src={viewingItem.imageUrl} 
+                                    alt={viewingItem.name}
+                                    className="pixelated w-3/4 h-3/4 object-contain drop-shadow-xl hover:scale-110 transition-transform duration-300"
+                                />
+
+                                <button 
+                                    onClick={() => setViewingItem(null)}
+                                    className="absolute top-4 right-4 p-2 bg-white border-2 border-black text-black hover:bg-slate-200 transition-colors shadow-[2px_2px_0_black] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none z-20"
+                                >
+                                    <X size={20} strokeWidth={3} />
+                                </button>
+                                
+                                {viewingItem.isMajor && (
+                                    <div className="absolute bottom-4 right-4 bg-yellow-400 text-black border-2 border-black px-3 py-1 font-black text-xs shadow-[2px_2px_0_black] flex items-center gap-1 animate-bounce z-20">
+                                        <Sparkles size={14} strokeWidth={3}/> RARE
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="p-6 text-center bg-slate-100">
+                                <div className={`inline-flex items-center justify-center w-16 h-16 border-4 border-black bg-white text-4xl font-black mb-4 shadow-[4px_4px_0_rgba(0,0,0,0.2)] ${viewingItem.textColor}`}>
+                                    {viewingItem.tier}
+                                </div>
+                                <h2 className="text-xl font-black text-slate-900 mb-2 tracking-tight font-mono">{viewingItem.name}</h2>
+                                
+                                <div className="bg-white border-2 border-black p-3 rounded mb-4 text-left">
+                                    <p className="text-slate-600 text-xs font-mono leading-relaxed">
+                                        &gt; 獲得了稀有道具！<br/>
+                                        &gt; 稀有度: {viewingItem.isMajor ? '⭐️⭐️⭐️⭐️⭐️' : '⭐️⭐️⭐️'} <br/>
+                                        &gt; 類型: {viewingItem.tier} 賞
+                                    </p>
+                                </div>
+                                
+                                <button 
+                                    onClick={() => setViewingItem(null)}
+                                    className="w-full py-3 bg-slate-900 text-white border-2 border-black font-bold hover:bg-slate-800 transition-colors shadow-[4px_4px_0_rgba(0,0,0,0.5)] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[2px_2px_0_rgba(0,0,0,0.5)] font-mono"
+                                >
+                                    [ 收下道具 ]
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const PrizeCard = ({ prize }) => {
+                const progress = (prize.remaining / prize.total) * 100;
+                const isSoldOut = prize.remaining === 0;
+
+                return (
+                    <div className={`relative overflow-hidden rounded-xl border-2 border-slate-200 bg-white shadow-sm transition-all ${isSoldOut ? 'opacity-60 grayscale' : 'hover:shadow-md hover:border-yellow-400 hover:-translate-y-0.5'}`}>
+                        <div className="absolute bottom-0 left-0 h-1.5 bg-slate-100 w-full border-t border-slate-200">
+                            <div className={`h-full ${prize.color}`} style={{ width: `${progress}%` }}></div>
+                        </div>
+
+                        <div className="p-3 flex items-center gap-4">
+                            <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border-2 border-slate-200 ${prize.color} ${prize.textColor} text-3xl font-black shadow-inner relative overflow-hidden`}>
+                                <img 
+                                    src={prize.imageUrl} 
+                                    className="pixelated absolute inset-0 w-full h-full object-cover opacity-50 mix-blend-multiply scale-125" 
+                                    alt=""
+                                />
+                                <span className="relative z-10 drop-shadow-md">{prize.tier}</span>
+                                {prize.isMajor && <Sparkles size={16} className="absolute top-1 right-1 text-yellow-300 animate-pulse z-10"/>}
+                            </div>
+
+                            <div className="flex-1 min-w-0">
+                                <div className="flex justify-between items-start">
+                                    <h3 className={`font-bold truncate text-base ${prize.isMajor ? 'text-yellow-800' : 'text-slate-800'}`}>
+                                        {prize.name}
+                                    </h3>
+                                    <span className="text-2xl ml-1 filter drop-shadow-sm">{prize.icon}</span>
+                                </div>
+                                <div className="mt-2 flex items-center justify-between">
+                                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider font-mono">剩餘:</span>
+                                    <div className="flex items-baseline gap-1">
+                                        <span className={`text-xl font-black font-mono ${prize.remaining === 0 ? 'text-red-500' : 'text-slate-800'}`}>
+                                            {prize.remaining.toString().padStart(2, '0')}
+                                        </span>
+                                        <span className="text-xs text-slate-400 font-bold font-mono">/ {prize.total}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {isSoldOut && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-[1px] z-10">
+                                <span className="rotate-[-12deg] border-4 border-red-600 text-red-600 px-4 py-1 text-xl font-black uppercase tracking-widest shadow-sm bg-white/80 font-mono transform scale-110">
+                                    完售
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen bg-yellow-50 pb-36 font-sans text-slate-900 selection:bg-yellow-200">
+                    <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-yellow-100 px-4 py-3 shadow-sm">
+                        <div className="mx-auto flex max-w-2xl items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <div className="bg-red-500 p-1.5 rounded-lg border-2 border-black text-white shadow-[2px_2px_0_rgba(0,0,0,0.2)]">
+                                    <span className="text-lg">⚡️</span>
+                                </div>
+                                <h1 className="text-lg font-black tracking-tight text-slate-800 font-mono">寶可夢一番賞</h1>
+                            </div>
+                            <div className="flex gap-2 items-center">
+                                <button 
+                                    onClick={toggleSound}
+                                    className={`rounded-full p-2 transition-colors mr-1 ${isSoundEnabled ? 'bg-yellow-100 text-yellow-600 hover:bg-yellow-200' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}`}
+                                    title={isSoundEnabled ? "關閉音效" : "開啟音效"}
+                                >
+                                    {isSoundEnabled ? <Volume2 size={20} /> : <VolumeX size={20} />}
+                                </button>
+
+                                <button 
+                                    onClick={() => setShowInventory(true)}
+                                    className="relative rounded-full bg-yellow-100 p-2 text-yellow-700 hover:bg-yellow-200 transition-colors"
+                                >
+                                    <ShoppingBag size={20} />
+                                    {inventory.length > 0 && (
+                                        <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white border-2 border-white animate-bounce font-mono">
+                                            {inventory.length}
+                                        </span>
+                                    )}
+                                </button>
+                                <button 
+                                    onClick={resetGame}
+                                    className="rounded-full bg-slate-100 p-2 text-slate-600 hover:bg-slate-200 transition-colors"
+                                >
+                                    <RefreshCw size={20} />
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="mx-auto max-w-2xl p-4 space-y-6">
+                        <div className="rounded-xl overflow-hidden shadow-[4px_4px_0_rgba(0,0,0,0.1)] border-4 border-white bg-white relative min-h-[150px] bg-slate-100 flex items-center justify-center">
+                            {!imageError ? (
+                                <img 
+                                    src={BANNER_IMAGE} 
+                                    alt="Pokemon Prizes" 
+                                    className="pixelated w-full h-auto object-cover hover:scale-105 transition-transform duration-700 block"
+                                    onError={() => setImageError(true)}
+                                />
+                            ) : (
+                                <div className="w-full h-48 bg-gradient-to-br from-yellow-300 to-orange-400 flex flex-col items-center justify-center text-white p-4">
+                                    <Sparkles size={48} className="mb-2 opacity-50" />
+                                    <div className="text-xl font-black tracking-widest drop-shadow-md font-mono">POKEMON COLLECTION</div>
+                                    <div className="text-sm font-bold opacity-80">PIXEL ART EDITION</div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-slate-800 rounded-xl p-4 text-white shadow-[4px_4px_0_rgba(0,0,0,0.2)] flex flex-col justify-between relative overflow-hidden border-2 border-black">
+                                <div className="absolute right-[-10px] top-[-10px] opacity-10 rotate-12">
+                                    <Ticket size={100} />
+                                </div>
+                                <span className="text-slate-400 text-xs font-bold uppercase tracking-wider font-mono">剩餘籤數</span>
+                                <div className="text-4xl font-black mt-1 tracking-tight text-yellow-400 font-mono">{totalRemaining}</div>
+                                <div className="mt-3 h-4 bg-slate-700 rounded-none border-2 border-black overflow-hidden relative">
+                                    <div className="absolute inset-0 bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIklEQVQIW2NkQAKrVq36zwjjgzj//v37zwjjgzj/f//+zwAAcnYQe/q4yTUAAAAASUVORK5CYII=')] opacity-20"></div>
+                                    <div className="h-full bg-yellow-400 transition-all duration-500" style={{width: `${(totalRemaining/80)*100}%`}}></div>
+                                </div>
+                            </div>
+                            
+                            <div className={`rounded-xl p-4 shadow-[4px_4px_0_rgba(0,0,0,0.2)] flex flex-col justify-between relative overflow-hidden transition-all border-2 border-black ${lastOneAwarded ? 'bg-slate-300 grayscale' : 'bg-gradient-to-br from-yellow-400 to-orange-500 text-white'}`}>
+                                <div className="absolute right-[-15px] top-[20px] opacity-20 rotate-12">
+                                    <Trophy size={80} />
+                                </div>
+                                <span className="text-yellow-100 text-xs font-bold uppercase tracking-wider font-mono">Last One 賞</span>
+                                <div className="font-black text-lg leading-tight mt-1 drop-shadow-md">{LAST_ONE_PRIZE.name}</div>
+                                <div className="mt-auto pt-2 text-[10px] bg-black/20 rounded px-2 py-1 inline-block w-fit backdrop-blur-sm font-bold border border-white/20">
+                                    {lastOneAwarded ? '已贈送' : '最後一抽贈送'}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-4">
+                            <div className="flex items-center gap-2 mb-2 px-1">
+                                <Box size={20} className="text-yellow-600"/>
+                                <h2 className="font-black text-slate-700 text-lg">獎品清單</h2>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-1">
+                                {prizes.map((prize) => (
+                                    <PrizeCard key={prize.id} prize={prize} />
+                                ))}
+                            </div>
+                        </div>
+                    </main>
+
+                    <div className="fixed bottom-0 left-0 right-0 z-20 border-t-2 border-slate-200 bg-white/95 p-4 backdrop-blur-lg safe-area-bottom shadow-[0_-5px_20px_rgba(0,0,0,0.05)]">
+                        <div className="mx-auto max-w-2xl flex gap-3">
+                            {totalRemaining > 0 ? (
+                                <>
+                                    <button
+                                        onClick={() => handleDraw(1)}
+                                        disabled={isDrawing}
+                                        className="flex-1 flex flex-col items-center justify-center rounded-xl bg-slate-100 py-3 font-bold text-slate-700 transition-all hover:bg-slate-200 active:scale-95 disabled:opacity-50 shadow-[0_4px_0_rgb(203,213,225)] active:shadow-none active:translate-y-[4px] border-2 border-slate-300 font-mono"
+                                    >
+                                        <span className="text-base">單抽</span>
+                                        <span className="text-xs font-normal opacity-60">350 P</span>
+                                    </button>
+                                    
+                                    <button
+                                        onClick={() => handleDraw(5)}
+                                        disabled={isDrawing || totalRemaining < 5}
+                                        className={`flex-1 flex flex-col items-center justify-center rounded-xl py-3 font-bold text-white transition-all active:scale-95 shadow-[0_4px_0_rgb(21,94,117)] active:shadow-none active:translate-y-[4px] border-2 border-cyan-700 font-mono ${totalRemaining < 5 ? 'bg-slate-300 shadow-none cursor-not-allowed border-slate-400' : 'bg-cyan-600 hover:bg-cyan-500'}`}
+                                    >
+                                        <span className="text-base">五連抽</span>
+                                        <span className="text-xs font-normal opacity-80">1750 P</span>
+                                    </button>
+                                    
+                                    <button
+                                        onClick={() => handleDraw(totalRemaining)}
+                                        disabled={isDrawing}
+                                        className="flex-[0.8] flex flex-col items-center justify-center rounded-xl bg-gradient-to-br from-yellow-400 to-orange-500 py-3 font-bold text-white transition-all active:scale-95 shadow-[0_4px_0_rgb(194,65,12)] active:shadow-none active:translate-y-[4px] hover:brightness-110 border-2 border-orange-700 font-mono"
+                                    >
+                                        <span className="text-base">包牌</span>
+                                        <span className="text-xs font-normal opacity-90">全收</span>
+                                    </button>
+                                </>
+                            ) : (
+                                <div className="w-full text-center py-3 text-slate-400 font-bold bg-slate-100 rounded-xl border-2 border-dashed border-slate-300 font-mono">
+                                    已完售 (請重置)
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {showInventory && (
+                        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 animate-[fadeIn_0.2s_ease-in]">
+                            <div className="bg-white w-full max-w-2xl h-[85vh] sm:h-auto sm:max-h-[80vh] rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl border-4 border-black">
+                                <div className="p-4 border-b-2 border-slate-100 flex justify-between items-center bg-yellow-50">
+                                    <h3 className="font-black text-lg flex items-center gap-2 text-slate-800 font-mono">
+                                        <ShoppingBag size={20} className="text-yellow-600"/>
+                                        背包清單
+                                    </h3>
+                                    <button onClick={() => setShowInventory(false)} className="p-2 bg-white rounded hover:bg-slate-100 shadow-sm border border-slate-200">
+                                        <X size={18} />
+                                    </button>
+                                </div>
+                                
+                                <div className="flex-1 overflow-y-auto p-4 bg-slate-50">
+                                    {inventory.length === 0 ? (
+                                        <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-4 min-h-[300px]">
+                                            <div className="w-24 h-24 bg-slate-200 rounded flex items-center justify-center border-2 border-slate-300 border-dashed">
+                                                <Box size={40} strokeWidth={1.5} />
+                                            </div>
+                                            <p className="font-bold font-mono">背包是空的...</p>
+                                        </div>
+                                    ) : (
+                                        <div className="grid grid-cols-1 gap-2">
+                                            <div className="px-1 pb-2 text-xs text-slate-400 text-center font-mono">&lt; 點擊物品查看 &gt;</div>
+                                            {[...inventory].reverse().map((item, idx) => (
+                                                <div 
+                                                    key={idx} 
+                                                    onClick={() => setViewingItem(item)}
+                                                    className="flex items-center gap-4 bg-white p-3 rounded-lg border-2 border-slate-100 shadow-sm animate-[slideInUp_0.3s_ease-out] group hover:border-black hover:shadow-[4px_4px_0_rgba(0,0,0,0.1)] transition-all cursor-pointer"
+                                                >
+                                                    <div className={`w-12 h-12 rounded flex items-center justify-center font-black text-white shrink-0 text-xl shadow-sm relative border border-black/10 ${item.color} ${item.textColor}`}>
+                                                        <img 
+                                                            src={item.imageUrl} 
+                                                            className="pixelated absolute inset-0 w-full h-full object-cover opacity-50 mix-blend-multiply" 
+                                                            alt=""
+                                                        />
+                                                        <span className="relative z-10">{item.tier}</span>
+                                                        {item.isMajor && <Sparkles size={12} className="absolute top-0 right-0 text-yellow-300 animate-pulse z-20"/>}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className={`font-bold truncate font-mono ${item.isMajor ? 'text-yellow-800' : 'text-slate-800'}`}>{item.name}</div>
+                                                        <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-1 font-mono">
+                                                            <span>#{inventory.length - idx}</span>
+                                                            <span className="text-slate-300">|</span>
+                                                            <span className="text-blue-500 flex items-center text-[10px]">
+                                                                <ZoomIn size={10} className="mr-0.5"/> 查看
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-3xl transform group-hover:scale-110 transition-transform duration-300">{item.icon}</div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {inventory.length > 0 && (
+                                    <div className="p-4 border-t-2 border-slate-100 bg-white flex gap-3">
+                                        <button className="flex-1 py-3 bg-slate-900 text-white rounded-lg font-bold hover:bg-slate-800 border-2 border-black shadow-[2px_2px_0_rgba(0,0,0,0.3)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none font-mono">
+                                            結帳
+                                        </button>
+                                        <button onClick={clearInventory} className="px-4 py-3 text-red-500 text-sm font-bold hover:bg-red-50 rounded-lg transition-colors border-2 border-red-100 font-mono">
+                                            清空
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    <ResultModal 
+                        result={drawResult} 
+                        onClose={() => setShowResultModal(false)} 
+                        onRevealSound={playWinSound}
+                    />
+
+                    <PrizeDetailModal />
+                </div>
+            );
+        };
+
+        // Render App
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
